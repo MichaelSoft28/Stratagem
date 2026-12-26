@@ -1,0 +1,13 @@
+{
+  "name": "stratagem",
+  "version": "1.1.0",
+  "description": "A 3D chess coach that turns your own chess.com mistakes into puzzles.",
+  "type": "module",
+  "private": true,
+  "license": "GPL-3.0-or-later",
+  "repository": "github:MichaelSoft28/Stratagem",
+  "homepage": "https://michaelsoft28.github.io/Stratagem/",
+  "engines": { "node": ">=20" },
+  "scripts": { "start": "node serve.js", "test": "node --test" },
+  "devDependencies": { "chess.js": "1.4.0", "stockfish": "19.0.2", "three": "0.170.0" }
+}

@@ -1,0 +1,4 @@
+* text=auto eol=lf
+*.vbs text eol=crlf
+web/vendor/** linguist-vendored -text
+web/pieces.js linguist-generated

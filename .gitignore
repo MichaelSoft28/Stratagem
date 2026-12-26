@@ -1,0 +1,9 @@
+# your own games and progress: never publish these
+data/
+*.db
+*.log
+.env*
+backups/
+node_modules/
+.DS_Store
+Thumbs.db

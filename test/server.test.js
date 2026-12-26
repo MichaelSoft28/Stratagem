@@ -1,0 +1,16 @@
+import test from 'node:test'; import assert from 'node:assert'; import http from 'node:http'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { spawn } from 'node:child_process'; import { fileURLToPath } from 'node:url';
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), PORT = 5600 + process.pid % 300, DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'strat-')); let kid;
+const ask = (method, p, headers = {}, body) => new Promise((ok, no) => { const r = http.request({ host: '127.0.0.1', port: PORT, method, path: p, headers: { host: '127.0.0.1:' + PORT, ...headers } }, (s) => { let d = ''; s.on('data', (c) => d += c); s.on('end', () => ok({ code: s.statusCode, body: d, headers: s.headers })); }); r.on('error', no); r.end(body); });
+test.before(async () => { kid = spawn(process.execPath, ['serve.js'], { cwd: ROOT, env: { ...process.env, PORT, STRATAGEM_DATA: DATA } }); for (let i = 0; i < 60; i++) { try { await ask('GET', '/api/ping'); return; } catch { await new Promise((r) => setTimeout(r, 100)); } } throw new Error('no server'); });
+test.after(() => { kid.kill(); fs.rmSync(DATA, { recursive: true, force: true }); });
+const me = () => ({ origin: 'http://127.0.0.1:' + PORT, 'content-type': 'application/json' });
+test('it works for its own page', async () => { assert.equal((await ask('GET', '/')).code, 200); assert.equal((await ask('PUT', '/api/state', me(), '{"v":1}')).code, 200); assert.equal((await ask('GET', '/api/state')).body, '{"v":1}'); });
+test('other names and other websites are refused', async () => {
+  for (const host of ['evil.com', 'evil.com:' + PORT, '127.0.0.1:1', '127.0.0.1']) assert.equal((await ask('GET', '/api/state', { host })).code, 403, host);
+  for (const origin of ['http://evil.com', 'null', 'https://127.0.0.1:' + PORT, 'http://127.0.0.1:' + PORT + '.evil.com', undefined]) { const h = me(); if (origin) h.origin = origin; else delete h.origin; assert.equal((await ask('PUT', '/api/state', h, '{}')).code, 403, String(origin)); }
+  assert.equal((await ask('GET', '/api/state', { 'sec-fetch-site': 'cross-site' })).code, 403);
+});
+test('bad saves never replace good progress', async () => { assert.equal((await ask('PUT', '/api/state', { ...me(), 'content-type': 'text/plain' }, '{}')).code, 415); for (const b of ['nope', '[]', 'null', '7']) assert.equal((await ask('PUT', '/api/state', me(), b)).code, 400, b); assert.equal((await ask('GET', '/api/state')).body, '{"v":1}'); });
+test('only files in web/ can be opened', async () => { for (const p of ['/../package.json', '/..%2fpackage.json', '/%2e%2e/data/state.json', '/..%5cpackage.json', '/%00', '/%', '/vendor']) { const r = await ask('GET', p); assert.ok(r.code === 404 || r.code === 400 || r.code === 500, p + r.code); assert.ok(!r.body.includes('"stratagem"')); } });
+test('a strange username never reaches chess.com', async () => { for (const u of ['', 'a', '../x', 'a/b', 'a%0d%0ab', 'x'.repeat(41)]) assert.equal((await ask('GET', '/api/games?user=' + u)).code, 400, u); });
+test('every answer carries the safety headers', async () => { for (const p of ['/', '/api/state', '/nope']) { const h = (await ask('GET', p)).headers; assert.equal(h['x-frame-options'], 'DENY'); assert.equal(h['x-content-type-options'], 'nosniff'); } });
